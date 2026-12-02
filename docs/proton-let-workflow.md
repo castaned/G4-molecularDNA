@@ -12,6 +12,9 @@ Referencia: Shin et al., Cancers 2021, 13, 4940, figuras 3 y 4 y tabla 3
 
 ## 1. Preparar un barrido piloto en YUCA
 
+Antes del barrido, completa la preparación inicial y la compilación descritas
+al inicio de la [receta de protones](protons.md). Ejecuta los bloques en Bash en YUCA.
+
 Usa una campaña independiente por energía. La receta sirve para comprobar el
 análisis con 100 primarios por punto; amplía la estadística según la precisión de DSB.
 **Actualiza el repositorio antes de copiar el bloque del barrido.** En YUCA, ejecuta:
@@ -29,7 +32,7 @@ Ahora prepara el barrido:
 
 ```bash
 source env/setup.sh
-PROJECT=p067  # Cambia a p002 si es tu cuenta autorizada.
+PROJECT=p067  # Usa una cuenta Slurm autorizada para tu usuario.
 BASE="runs/proton-let-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$BASE"
 for E in 1 2 5 10 20; do
@@ -72,31 +75,42 @@ Si abriste otra terminal, vuelve a `~/G4-molecularDNA`, carga
 `source env/setup.sh` y usa `ls -dt runs/proton-let-*/` para encontrar la
 ruta real que debes asignar a `BASE`. Cada envío correcto imprime
 `Enviada campaña:` y el ID del array. Guarda los cinco IDs y consulta la
-cola con `squeue -r -u "$USER"`.
+cola con `squeue -r -u "$USER"`. Si Slurm devuelve `Invalid account or
+account/partition combination`, corrige `PROJECT` y vuelve a preparar el
+barrido en una carpeta nueva. La cuenta se guarda en cada manifiesto.
 
 ## 2. Validar y analizar cada energía
 
-Confirma con `sacct` que cada una de las diez tareas del punto terminó en
-`COMPLETED` con código `0:0`. Analiza una energía cada vez:
+Consulta los cinco IDs que devolvió el envío:
 
 ```bash
-RUN="$BASE/proton-10mev"
-MERGED="$RUN/combined.root"
-INPUTS=("$RUN"/task_0000{0..9}/molecular-dna_t0.root)
-hadd "$MERGED" "${INPUTS[@]}" &&
-root -l -b -q "analysis/inspect_output.C(\"$MERGED\",100)" &&
-root -l -b -q "analysis/human_cell_proton.C(\"$MERGED\",\"$RUN/plots_combined\")"
+read -r -p 'IDs de los cinco arrays, separados por comas: ' IDS
+sacct -X -j "$IDS" --format=JobID%25,JobName%30,State%20,ExitCode
 ```
 
-Repite por energía. Conserva también los ROOT individuales y el manifiesto.
+Antes de combinar, verifica que las 50 tareas estén en `COMPLETED` con código
+`0:0`. Si alguna falla, revisa el archivo `.err` de esa energía en `logs/`.
+Desde la raíz del repositorio, con `BASE` apuntando al barrido correcto:
 
-## 3. Construir los puntos de la curva
+```bash
+for E in 1 2 5 10 20; do
+  RUN="$BASE/proton-${E}mev"
+  INPUTS=("$RUN"/task_0000{0..9}/molecular-dna_t0.root)
+  ls "${INPUTS[@]}" >/dev/null &&
+  hadd -f "$RUN/combined.root" "${INPUTS[@]}" &&
+  root -l -b -q "analysis/inspect_output.C(\"$RUN/combined.root\",100)" || break
+done
+```
 
-Usa el LET en agua de ICRP 90 del artículo para las energías que figuren en
-su tabla 3. Para energías adicionales, documenta la fuente de LET, el método
-de interpolación cuando corresponda y si se usa la energía incidente. Registra
-el LET en keV/µm. La dosis se calcula a partir de la energía depositada en el
-volumen de análisis y su masa.
+Debes obtener cinco archivos `combined.root` y ver
+`tuples/primary_source: 100 filas` para cada energía. `hadd -f` reemplaza
+el combinado si repites el paso. Conserva los ROOT individuales y los manifiestos.
+
+## 3. Qué se grafica
+
+El barrido de referencia usa los valores de LET en agua de PSTAR del paso 4.
+La dosis se calcula a partir de la energía depositada en el volumen de análisis
+y su masa.
 
 Para cada condición, divide la suma de los conteos por la dosis acumulada y
 por el contenido de ADN en Gbp. La razón SSB/DSB usa los conteos de la misma
