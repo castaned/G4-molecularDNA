@@ -29,10 +29,11 @@ Ahora prepara el barrido:
 
 ```bash
 source env/setup.sh
+PROJECT=p067  # Cambia a p002 si es tu cuenta autorizada.
 BASE="runs/proton-let-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$BASE"
 for E in 1 2 5 10 20; do
-  python3 - "$E" "$BASE" <<'PY'
+  python3 - "$E" "$BASE" "$PROJECT" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -41,7 +42,7 @@ energy, base = int(sys.argv[1]), Path(sys.argv[2])
 cfg = json.loads(Path("config/protons.json").read_text())
 cfg.update(name=f"proton-let-{energy}mev", energies=[energy],
            events_per_job=10, replicas=10, seed_base=200000 + 1000 * energy)
-cfg["resources"].update(account="p067", memory="10G", cpus=1)
+cfg["resources"].update(account=sys.argv[3], memory="10G", cpus=1)
 cfg["resources"].pop("max_concurrent", None)
 (base / f"proton-{energy}mev.json").write_text(json.dumps(cfg, indent=2))
 PY
@@ -52,13 +53,14 @@ PY
 done
 ```
 
-Comprueba que aparezcan `--account=p067`, `--mem=10G` y `--array=0-9`.
+Comprueba que aparezcan `--account` con tu proyecto, `--mem=10G` y `--array=0-9`.
 El bloque anterior usa `--dry-run` y solo muestra los comandos. Para enviar
 los cinco arrays, ejecuta este bloque en la misma terminal:
 
 ~~~bash
 if [[ -n "${BASE:-}" ]] && ls "$BASE"/proton-{1,2,5,10,20}mev/manifest.json >/dev/null; then
   for E in 1 2 5 10 20; do
+    [[ -f "$BASE/proton-${E}mev/submission.json" ]] && continue
     python3 scripts/campaign.py submit "$BASE/proton-${E}mev" || break
   done
 else
@@ -115,16 +117,25 @@ que imprime la macro corresponden a categorías de daño.
 
 ## 4. Exportar a CSV y graficar con PyROOT
 
-Crea `proton_let_inputs.csv` con estas columnas:
+Desde la raíz del repositorio, define `BASE` con la carpeta de tu barrido.
+Para reproducir el eje horizontal del barrido de referencia, usa el poder
+de frenado electrónico de protones en agua líquida a la energía inicial.
+Los valores de [NIST PSTAR](https://physics.nist.gov/PhysRefData/Star/Text/PSTAR.html)
+se convierten a keV/µm multiplicando por 0.1 (densidad de 1 g/cm³).
 
-```csv
+```bash
+cat > "$BASE/proton_let_inputs.csv" <<'CSV'
 energy_mev,let_kev_um,let_source,root_file
+1,26.06,NIST PSTAR electronic stopping power in liquid water,proton-1mev/combined.root
+2,15.85,NIST PSTAR electronic stopping power in liquid water,proton-2mev/combined.root
+5,7.906,NIST PSTAR electronic stopping power in liquid water,proton-5mev/combined.root
+10,4.564,NIST PSTAR electronic stopping power in liquid water,proton-10mev/combined.root
+20,2.605,NIST PSTAR electronic stopping power in liquid water,proton-20mev/combined.root
+CSV
 ```
 
-Añade una fila por energía con el LET numérico en agua, su fuente y la ruta
-del ROOT combinado. Las rutas relativas se resuelven desde el directorio del
-CSV. Usa al menos dos energías y un archivo distinto por fila. La energía y
-el LET se toman de este índice, así que verifica que correspondan al ROOT.
+Estos LET son valores de referencia en agua. Para compararlos con el artículo,
+registra que el artículo usa ICRP 90. El script requiere al menos dos energías.
 
 ```bash
 source env/setup.sh
@@ -132,7 +143,7 @@ ROOT_LIB="$(root-config --libdir)"
 PYTHONPATH="$ROOT_LIB${PYTHONPATH:+:$PYTHONPATH}" /usr/bin/python3 -c \
   'import ROOT; ROOT.gROOT.SetBatch(True); print("PyROOT listo:", ROOT.gROOT.GetVersion(), ROOT.TGraph().GetN() == 0)' &&
 PYTHONPATH="$ROOT_LIB${PYTHONPATH:+:$PYTHONPATH}" /usr/bin/python3 \
-  scripts/plot_proton_let.py proton_let_inputs.csv results/proton-let
+  scripts/plot_proton_let.py "$BASE/proton_let_inputs.csv" "$BASE/plots_let"
 ```
 
 En YUCA se comprobó `PyROOT listo: 6.24/08 True` con `/usr/bin/python3`
@@ -142,6 +153,6 @@ instalación de PyROOT.
 La macro existente extrae de cada ROOT el número de primarios, la dosis y
 los conteos clasificados. El script consolida los puntos en `proton_let.csv`
 y genera `proton_damage_vs_let.png` y `.pdf` con PyROOT. Esta versión
-produce los tres paneles de la figura 4 con valores centrales: SSB, DSB y
-SSB/DSB. Cuando DSB es cero, la razón queda vacía en el CSV y se omite del panel.
+produce tres paneles de valores centrales en `$BASE/plots_let/`: SSB, DSB y
+SSB/DSB. Las líneas unen los marcadores en orden creciente de LET. Cuando DSB es cero, la razón queda vacía en el CSV y se omite del panel.
 La figura 3 requiere validar por separado el conteo elemental descrito arriba.
