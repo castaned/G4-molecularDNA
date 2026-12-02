@@ -75,7 +75,9 @@ def plot(root, rows, output):
             graph.SetTitle(f";LET in water (keV/#mum);{label}")
             graph.SetMarkerStyle(20)
             graph.SetMarkerColor(root.kBlue + 1)
-            graph.Draw("AP")
+            graph.SetLineColor(root.kBlue + 1)
+            graph.SetLineWidth(2)
+            graph.Draw("ALP" if graph.GetN() > 1 else "AP")
             graphs.append(graph)
         else:
             note = root.TLatex()
