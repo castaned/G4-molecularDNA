@@ -156,3 +156,9 @@ y genera `proton_damage_vs_let.png` y `.pdf` con PyROOT. Esta versión
 produce tres paneles de valores centrales en `$BASE/plots_let/`: SSB, DSB y
 SSB/DSB. Las líneas unen los marcadores en orden creciente de LET. Cuando DSB es cero, la razón queda vacía en el CSV y se omite del panel.
 La figura 3 requiere validar por separado el conteo elemental descrito arriba.
+
+## 5. Resultado de referencia en YUCA
+
+![Tres paneles de SSB, DSB y SSB/DSB frente al LET en agua](assets/images/proton-let-reference.png)
+
+Barrido piloto de protones a 1, 2, 5, 10 y 20 MeV, con 100 primarios por energía. Las líneas unen los puntos de la simulación en orden creciente de LET.
